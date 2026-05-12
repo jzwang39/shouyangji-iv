@@ -32,7 +32,7 @@ export default function HomePageClient({ user }: Props) {
           </div>
           <div className="leading-tight">
             <div className="text-base font-semibold text-slate-900">
-              策划大师
+              策划大师IV
             </div>
             <div className="text-xs text-slate-500">多智能体 · 知识工作流</div>
           </div>
@@ -128,7 +128,7 @@ export default function HomePageClient({ user }: Props) {
                 </div>
                 <div className="rounded-2xl bg-slate-50 p-4">
                   <div className="text-xs font-semibold text-slate-700">
-                    四件事
+                    三信归心
                   </div>
                   <div className="mt-1 text-sm text-slate-600">
                     目标 · 路径 · 阻碍 · 行动，马上落地
@@ -148,7 +148,7 @@ export default function HomePageClient({ user }: Props) {
         </div>
 
         <footer className="mx-auto mt-14 flex w-full max-w-6xl items-center justify-between border-t border-black/5 px-0 pt-6 text-xs text-slate-500">
-          <div>© {year} 策划大师</div>
+          <div>© {year} 策划大师IV</div>
           <div className="flex items-center gap-4">
             <a href="/reset-password" className="hover:text-slate-700">
               忘记密码

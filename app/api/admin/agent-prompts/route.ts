@@ -16,8 +16,7 @@ function assertSuperAdmin(session: any) {
 const allowedSlugs = [
   "product-one-pager",
   "positioning-helper",
-  "four-things",
-  "nine-grid",
+  "three-hearts",
   "course-outline",
   "course-transcript"
 ] as const;

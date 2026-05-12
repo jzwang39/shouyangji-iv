@@ -47,6 +47,42 @@ type Props = {
   initialConversations: Conversation[];
 };
 
+type CourseOutlineLessonSection = {
+  lessonNumber: number;
+  start: number;
+  end: number;
+};
+
+function getCourseOutlineLessonSections(text: string): CourseOutlineLessonSection[] {
+  const lessonHeaderRegex =
+    /^(?:#{1,6}\s*)?(?:[-*+]\s*)?(?:\*\*|__)?\s*第\s*(\d+)\s*节(?!\s*[-~至到])(?:[\s：:.-].*)?$/gm;
+  const matches = Array.from(text.matchAll(lessonHeaderRegex)).filter((match) => {
+    const lessonNumber = Number(match[1]);
+    return Number.isFinite(lessonNumber) && lessonNumber > 0;
+  });
+
+  return matches.map((match, index) => {
+    const start = match.index ?? 0;
+    const end =
+      index + 1 < matches.length ? (matches[index + 1].index ?? text.length) : text.length;
+    return {
+      lessonNumber: Number(match[1]),
+      start,
+      end
+    };
+  });
+}
+
+function getCourseOutlineLessonCount(text: string, sections: CourseOutlineLessonSection[]) {
+  const lessonNumbers = sections.map((section) => section.lessonNumber);
+  const detectedCount = lessonNumbers.length > 0 ? Math.max(...lessonNumbers) : 0;
+  const totalLessonMatch =
+    text.match(/总节数[^\d]{0,10}(\d+)\s*节/) ??
+    text.match(/(\d+)\s*节[^\n]*课程大纲/);
+  const declaredCount = totalLessonMatch ? Number(totalLessonMatch[1]) : 0;
+  return Math.max(detectedCount, declaredCount);
+}
+
 function AgentMenuIcon({ slug }: { slug: string }) {
   const className = "h-4 w-4 shrink-0 opacity-80";
   if (slug === "product-one-pager") {
@@ -90,7 +126,7 @@ function AgentMenuIcon({ slug }: { slug: string }) {
       </svg>
     );
   }
-  if (slug === "four-things") {
+  if (slug === "three-hearts") {
     return (
       <svg
         className={className}
@@ -104,26 +140,6 @@ function AgentMenuIcon({ slug }: { slug: string }) {
       >
         <path d="M9 11l3 3L22 4" />
         <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
-      </svg>
-    );
-  }
-  if (slug === "nine-grid") {
-    return (
-      <svg
-        className={className}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <rect x="3" y="3" width="18" height="18" rx="2" />
-        <path d="M3 9h18" />
-        <path d="M3 15h18" />
-        <path d="M9 3v18" />
-        <path d="M15 3v18" />
       </svg>
     );
   }
@@ -398,7 +414,6 @@ export default function ChatApp(props: Props) {
     content: string;
     positioningContent?: string;
     fourThingsContent?: string;
-    nineGridContent?: string;
     courseOutlineContent?: string;
     currentLesson?: string;
     currentLessonOutline?: string;
@@ -448,17 +463,8 @@ export default function ChatApp(props: Props) {
       return [];
     }
     const text = referenceForm.courseOutlineContent;
-    const headerRegex = /^#{2,4}\s*(?:\*\*)?第(\d+)节.*$/gm;
-    const lessonNumbers = Array.from(text.matchAll(headerRegex))
-      .map((match) => Number(match[1]))
-      .filter((value) => Number.isFinite(value) && value > 0);
-    let count = lessonNumbers.length > 0 ? Math.max(...lessonNumbers) : 0;
-    if (count <= 0) {
-      const match = text.match(/(\d+)\s*节[^\n]*课程大纲/);
-      if (match) {
-        count = Number(match[1]);
-      }
-    }
+    const lessonSections = getCourseOutlineLessonSections(text);
+    const count = getCourseOutlineLessonCount(text, lessonSections);
     if (!Number.isFinite(count) || count <= 0) return [];
     return Array.from({ length: count }, (_, index) => ({
       value: String(index + 1),
@@ -481,15 +487,10 @@ export default function ChatApp(props: Props) {
       return "";
     }
     const text = referenceForm.courseOutlineContent;
-    const regex = /^#{2,4}\s*(?:\*\*)?第(\d+)节.*$/gm;
-    const matches = Array.from(text.matchAll(regex));
-    for (let i = 0; i < matches.length; i += 1) {
-      const match = matches[i];
-      const value = Number(match[1]);
-      if (value !== lessonIndex) continue;
-      const start = match.index ?? 0;
-      const end = i + 1 < matches.length ? (matches[i + 1].index ?? text.length) : text.length;
-      return text.slice(start, end).trim();
+    const lessonSections = getCourseOutlineLessonSections(text);
+    for (const section of lessonSections) {
+      if (section.lessonNumber !== lessonIndex) continue;
+      return text.slice(section.start, section.end).trim();
     }
     return "";
   }, [currentAgent, referenceForm?.courseOutlineContent, referenceForm?.currentLesson]);
@@ -510,34 +511,10 @@ export default function ChatApp(props: Props) {
       return "";
     }
     const text = referenceForm.courseOutlineContent;
-    const regex = /^#{2,4}\s*(?:\*\*)?第(\d+)节.*$/gm;
-    const matches = Array.from(text.matchAll(regex));
-    for (let i = 0; i < matches.length; i += 1) {
-      const match = matches[i];
-      const value = Number(match[1]);
-      if (value !== lessonIndex) continue;
-      const start = match.index ?? 0;
-      const end = i + 1 < matches.length ? (matches[i + 1].index ?? text.length) : text.length;
-      return text.slice(start, end).trim();
-    }
-    return "";
-  }, [currentAgent, referenceForm?.courseOutlineContent, referenceForm?.currentLesson]);
-
-  const courseTranscriptFourThingsNineGridMapping = useMemo(() => {
-    if (!currentAgent || currentAgent.slug !== "course-transcript") {
-      return "";
-    }
-    if (!referenceForm || !referenceForm.courseOutlineContent) {
-      return "";
-    }
-    if (!referenceForm.currentLesson) {
-      return "";
-    }
-    const text = referenceForm.courseOutlineContent;
-    const regex = /^## .*四件事与九宫格对应关系[\s\S]*?(?=^---|\Z)/m;
-    const match = text.match(regex);
-    if (match && match[0]) {
-      return match[0].trim();
+    const lessonSections = getCourseOutlineLessonSections(text);
+    for (const section of lessonSections) {
+      if (section.lessonNumber !== lessonIndex) continue;
+      return text.slice(section.start, section.end).trim();
     }
     return "";
   }, [currentAgent, referenceForm?.courseOutlineContent, referenceForm?.currentLesson]);
@@ -732,14 +709,12 @@ export default function ChatApp(props: Props) {
         if (
           currentAgent.slug === "course-outline" ||
           currentAgent.slug === "course-transcript" ||
-          currentAgent.slug === "four-things" ||
-          currentAgent.slug === "nine-grid"
+          currentAgent.slug === "three-hearts"
         ) {
           const queries: {
             key:
               | "content"
               | "fourThingsContent"
-              | "nineGridContent"
               | "courseOutlineContent"
               | "positioningContent";
             agentName: string;
@@ -747,14 +722,12 @@ export default function ChatApp(props: Props) {
             currentAgent.slug === "course-outline"
               ? [
                   { key: "content", agentName: "产品一页纸" },
-                  { key: "fourThingsContent", agentName: "四件事" },
-                  { key: "nineGridContent", agentName: "九宫格" }
+                  { key: "fourThingsContent", agentName: "三信归心" }
                 ]
               : currentAgent.slug === "course-transcript"
               ? [
                   { key: "content", agentName: "产品一页纸" },
-                  { key: "fourThingsContent", agentName: "四件事" },
-                  { key: "nineGridContent", agentName: "九宫格" },
+                  { key: "fourThingsContent", agentName: "三信归心" },
                   { key: "courseOutlineContent", agentName: "课纲" }
                 ]
               : [
@@ -1556,8 +1529,7 @@ export default function ChatApp(props: Props) {
     (slug: string, fallback: string) => {
       if (slug === "product-one-pager") return "产品一页纸";
       if (slug === "positioning-helper") return "定位";
-      if (slug === "four-things") return "四件事";
-      if (slug === "nine-grid") return "九宫格";
+      if (slug === "three-hearts") return "三信归心";
       if (slug === "course-outline") return "课纲";
       if (slug === "course-transcript") return "课程";
       return fallback;
@@ -1606,8 +1578,7 @@ export default function ChatApp(props: Props) {
     if (
       !currentAgent ||
       (currentAgent.slug !== "positioning-helper" &&
-        currentAgent.slug !== "four-things" &&
-        currentAgent.slug !== "nine-grid" &&
+        currentAgent.slug !== "three-hearts" &&
         currentAgent.slug !== "course-outline" &&
         currentAgent.slug !== "course-transcript")
     ) {
@@ -1617,7 +1588,6 @@ export default function ChatApp(props: Props) {
       productName: "",
       content: "",
       fourThingsContent: "",
-      nineGridContent: "",
       courseOutlineContent: "",
       currentLesson: "",
       currentLessonOutline: "",
@@ -1711,7 +1681,7 @@ export default function ChatApp(props: Props) {
         style={sidebarCollapsed ? undefined : { width: sidebarWidth }}
       >
         <div className="flex flex-none items-center justify-between px-5 py-5 border-b border-sidebar-active/40">
-          <Link href="/" className="text-base font-bold tracking-wide hover:opacity-70 transition-opacity">策划大师</Link>
+          <Link href="/" className="text-base font-bold tracking-wide hover:opacity-70 transition-opacity">策划大师IV</Link>
         </div>
         {!sidebarCollapsed ? (
           <div className="flex-1 overflow-y-scroll min-h-0 py-5 custom-scrollbar">
@@ -2158,9 +2128,8 @@ export default function ChatApp(props: Props) {
                       >
                         {message.role === "assistant" && (
                           <div className="mb-2 flex items-center justify-end gap-3 text-[11px] text-slate-400">
-                            {(currentAgent?.slug === "nine-grid" ||
-                              currentAgent?.slug === "positioning-helper" ||
-                              currentAgent?.slug === "four-things" ||
+                            {(currentAgent?.slug === "positioning-helper" ||
+                              currentAgent?.slug === "three-hearts" ||
                               currentAgent?.slug === "product-one-pager" ||
                               currentAgent?.slug === "course-outline") ? (
                               <button
@@ -2233,8 +2202,7 @@ export default function ChatApp(props: Props) {
                   <span>已提交，生成中...</span>
                 ) : null}
                 {(currentAgent?.slug === "positioning-helper" ||
-                  currentAgent?.slug === "four-things" ||
-                  currentAgent?.slug === "nine-grid" ||
+                  currentAgent?.slug === "three-hearts" ||
                   currentAgent?.slug === "course-outline" ||
                   currentAgent?.slug === "course-transcript") ? (
                   <button
@@ -2373,7 +2341,7 @@ export default function ChatApp(props: Props) {
                       </div>
                       <div>
                         <label className="mb-1 block text-[11px] text-slate-600">
-                          四件事结果内容
+                          三信归心结果内容
                         </label>
                         <textarea
                           className="h-32 w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
@@ -2384,25 +2352,6 @@ export default function ChatApp(props: Props) {
                                 ? {
                                     ...prev,
                                     fourThingsContent: event.target.value
-                                  }
-                                : prev
-                            )
-                          }
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] text-slate-600">
-                          九宫格结果内容
-                        </label>
-                        <textarea
-                          className="h-32 w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                          value={referenceForm.nineGridContent ?? ""}
-                          onChange={(event) =>
-                            setReferenceForm((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    nineGridContent: event.target.value
                                   }
                                 : prev
                             )
@@ -2498,7 +2447,7 @@ export default function ChatApp(props: Props) {
                       </div>
                       <div>
                         <label className="mb-1 block text-[11px] text-slate-600">
-                          四件事结果内容
+                          三信归心结果内容
                         </label>
                         <textarea
                           className="h-32 w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
@@ -2509,25 +2458,6 @@ export default function ChatApp(props: Props) {
                                 ? {
                                     ...prev,
                                     fourThingsContent: event.target.value
-                                  }
-                                : prev
-                            )
-                          }
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] text-slate-600">
-                          九宫格结果内容
-                        </label>
-                        <textarea
-                          className="h-32 w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                          value={referenceForm.nineGridContent ?? ""}
-                          onChange={(event) =>
-                            setReferenceForm((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    nineGridContent: event.target.value
                                   }
                                 : prev
                             )
@@ -2578,16 +2508,6 @@ export default function ChatApp(props: Props) {
                       </div>
                       <div>
                         <label className="mb-1 block text-[11px] text-slate-600">
-                          四件事和九宫格对应关系
-                        </label>
-                        <textarea
-                          className="h-32 w-full rounded border border-slate-300 px-2 py-1 text-xs outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                          value={courseTranscriptFourThingsNineGridMapping}
-                          readOnly
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-[11px] text-slate-600">
                           课纲当前第几节
                         </label>
                         <textarea
@@ -2626,8 +2546,7 @@ export default function ChatApp(props: Props) {
                         />
                       </div>
                       {currentAgent &&
-                        (currentAgent.slug === "four-things" ||
-                          currentAgent.slug === "nine-grid") && (
+                        currentAgent.slug === "three-hearts" && (
                         <div>
                           <label className="mb-1 block text-[11px] text-slate-600">
                             定位结果内容
@@ -2670,8 +2589,7 @@ export default function ChatApp(props: Props) {
                         let text = referenceForm.content;
                         if (currentAgent) {
                           if (
-                            currentAgent.slug === "four-things" ||
-                            currentAgent.slug === "nine-grid"
+                            currentAgent.slug === "three-hearts"
                           ) {
                             const posContent = (
                               referenceForm.positioningContent ?? ""
@@ -2690,17 +2608,13 @@ export default function ChatApp(props: Props) {
                               const sections: string[] = [];
                               const productContent = referenceForm.content.trim();
                               const fourThings = (referenceForm.fourThingsContent ?? "").trim();
-                              const nineGrid = (referenceForm.nineGridContent ?? "").trim();
                               if (productContent) {
                                 sections.push(
                                   `产品信息\n${productContent}`
                                 );
                               }
                               if (fourThings) {
-                                sections.push(`四件事\n${fourThings}`);
-                              }
-                              if (nineGrid) {
-                                sections.push(`九宫格\n${nineGrid}`);
+                                sections.push(`三信归心\n${fourThings}`);
                               }
                               const lessonCount = (
                                 referenceForm.courseLessonCount ?? ""
@@ -2719,31 +2633,21 @@ export default function ChatApp(props: Props) {
                                 const sections: string[] = [];
                                 const productContent = referenceForm.content.trim();
                                 const fourThings = (referenceForm.fourThingsContent ?? "").trim();
-                                const nineGrid = (referenceForm.nineGridContent ?? "").trim();
                                 if (productContent) {
                                   sections.push(
                                     `产品信息\n${productContent}`
                                   );
                                 }
                                 if (fourThings) {
-                                  sections.push(`四件事\n${fourThings}`);
-                                }
-                                if (nineGrid) {
-                                  sections.push(`九宫格\n${nineGrid}`);
+                                  sections.push(`三信归心\n${fourThings}`);
                                 }
                                 text = sections.join("\n\n");
                             }
                           }
                           if (currentAgent.slug === "course-transcript") {
                             const extraSections: string[] = [];
-                            const mapping = courseTranscriptFourThingsNineGridMapping.trim();
                             const currentOutline = courseTranscriptCurrentLessonOutline.trim();
                             const previousOutline = courseTranscriptPreviousLessonOutline.trim();
-                            if (mapping) {
-                              extraSections.push(
-                                `四件事和九宫格关系\n${mapping}`
-                              );
-                            }
                             if (currentOutline) {
                               extraSections.push(
                                 `本节课大纲\n${currentOutline}`
@@ -2837,8 +2741,7 @@ export default function ChatApp(props: Props) {
                       <option value="">请选择</option>
                       <option value="产品一页纸">产品一页纸</option>
                       <option value="定位">定位</option>
-                      <option value="四件事">四件事</option>
-                      <option value="九宫格">九宫格</option>
+                      <option value="三信归心">三信归心</option>
                       <option value="课纲">课纲</option>
                       <option value="课程">课程</option>
                     </select>

@@ -6,14 +6,17 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
-    const { id } = await params;
+    const { id } = params;
     const { name, lesson_count, rule_content } = await request.json();
-    if (!name || !lesson_count || !rule_content) {
+    const normalizedName = String(name ?? "").trim();
+    const normalizedRuleContent = String(rule_content ?? "").trim();
+    const normalizedLessonCount = Number(lesson_count);
+    if (!normalizedName || !normalizedRuleContent || normalizedLessonCount <= 0) {
       return NextResponse.json({ error: "Missing fields" }, { status: 400 });
     }
     await query(
-      "UPDATE course_rules SET name = ?, lesson_count = ?, rule_content = ? WHERE id = ?",
-      [name, lesson_count, rule_content, id]
+      "UPDATE course_rules SET rule_name = ?, lesson_count = ?, rule_content = ? WHERE id = ?",
+      [normalizedName, normalizedLessonCount, normalizedRuleContent, id]
     );
     return NextResponse.json({ message: "Course rule updated successfully" });
   } catch (error: any) {
@@ -22,11 +25,11 @@ export async function PUT(
 }
 
 export async function DELETE(
-  request: Request,
+  _request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
-    const { id } = await params;
+    const { id } = params;
     await query("DELETE FROM course_rules WHERE id = ?", [id]);
     return NextResponse.json({ message: "Course rule deleted successfully" });
   } catch (error: any) {

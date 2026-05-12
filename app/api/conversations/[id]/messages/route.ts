@@ -161,8 +161,7 @@ ${content}`;
     const aiAgents = new Set([
       "positioning-helper",
       "product-one-pager",
-      "four-things",
-      "nine-grid",
+      "three-hearts",
       "course-outline",
       "course-transcript"
     ]);
